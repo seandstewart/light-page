@@ -18,6 +18,12 @@ const hooksTemplate = fs.readFileSync(HOOKS_PATH, "utf8");
 const readabilityJs = fs.readFileSync(READABILITY_PATH, "utf8");
 const purifyJs = fs.readFileSync(PURIFY_PATH, "utf8");
 
+test("assets contain no invert filters", () => {
+  for (const asset of [baseCss, readerCss, hooksTemplate]) {
+    assert.doesNotMatch(asset, /invert\(|filter:\s*invert|-webkit-filter:\s*invert/i);
+  }
+});
+
 const ensureStyleJs = `
 const ensureStyle = (id, css) => {
   let s = document.getElementById(id);
@@ -503,7 +509,7 @@ test("reader reports NOT_ELIGIBLE for ineligible pages", async () => {
   }
 });
 
-test("reader applies to short content", async () => {
+test("reader rejects short content without changing the original page", async () => {
   const html = `
     <!DOCTYPE html>
     <html><head><title>Short</title></head><body>
@@ -528,10 +534,10 @@ test("reader applies to short content", async () => {
 
     await window.__lightSetReaderEnabled(true);
 
-    assert.strictEqual(errors[errors.length - 1], undefined, "should not report an error");
-    assert.strictEqual(appliedStates[appliedStates.length - 1], true, "should report applied true");
-    assert.ok(document.getElementById("__light_reader_root"), "reader root should be created");
-    assert.strictEqual(document.documentElement.classList.contains("__light_reader_hidden"), true, "reader should be applied");
+    assert.strictEqual(errors[errors.length - 1], "TOO_SHORT", "should report the validation error");
+    assert.strictEqual(appliedStates[appliedStates.length - 1], false, "should report applied false");
+    assert.strictEqual(document.getElementById("__light_reader_root"), null, "reader root should not be created");
+    assert.strictEqual(document.documentElement.classList.contains("__light_reader_hidden"), false, "original DOM should remain visible");
   } finally {
     close();
   }

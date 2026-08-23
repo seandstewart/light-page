@@ -5,6 +5,16 @@ enum class PageTheme {
     DARK,
 }
 
+enum class LoadingPhase {
+    REQUESTED,
+    PAGE_STARTING,
+    PAGE_COMMIT_VISIBLE,
+    PAGE_FINISHED,
+    READER_EXTRACTING,
+    READER_APPLIED,
+    ERROR,
+}
+
 sealed interface UrlEditorMode {
     data object Add : UrlEditorMode
     data class Edit(val index: Int) : UrlEditorMode
@@ -19,6 +29,9 @@ data class BrowserUiState(
     val requestedUrl: String,
     val committedUrl: String? = null,
     val loading: Boolean = false,
+    val loadingPhase: LoadingPhase = LoadingPhase.REQUESTED,
+    val readerBlocked: Boolean = false,
+    val cssReloadRequest: Int = 0,
     val statusScreenVisible: Boolean = false,
     val canGoBack: Boolean = false,
     val canGoForward: Boolean = false,
@@ -39,10 +52,12 @@ data class BrowserUiState(
 
 data class WebStateUpdate(
     val url: String? = null,
-    val loading: Boolean = false,
-    val canGoBack: Boolean = false,
-    val canGoForward: Boolean = false,
-    val readerApplied: Boolean = false,
+    val loading: Boolean? = null,
+    val loadingPhase: LoadingPhase? = null,
+    val canGoBack: Boolean? = null,
+    val canGoForward: Boolean? = null,
+    val readerApplied: Boolean? = null,
+    val readerBlocked: Boolean? = null,
     val error: BrowserError? = null,
     val clearError: Boolean = false
 )

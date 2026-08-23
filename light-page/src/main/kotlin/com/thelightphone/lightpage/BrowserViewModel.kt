@@ -20,9 +20,10 @@ class BrowserViewModel(
 
     private val _uiState = MutableStateFlow(
         BrowserUiState(
-            requestedUrl = launchRequest ?: defaultStartUrl(),
+            requestedUrl = launchRequest.orEmpty(),
             readerRequested = true,
-            loading = launchRequest != null
+            loading = launchRequest != null,
+            loadingPhase = LoadingPhase.REQUESTED
         )
     )
     val uiState: StateFlow<BrowserUiState> = _uiState.asStateFlow()
@@ -30,7 +31,7 @@ class BrowserViewModel(
     private inline fun updateState(transform: (BrowserUiState) -> BrowserUiState) {
         _uiState.update { current ->
             val next = transform(current)
-            next.copy(statusScreenVisible = next.loading && next.error == null)
+            next.copy(statusScreenVisible = next.loading || next.readerBlocked)
         }
     }
 
@@ -41,26 +42,24 @@ class BrowserViewModel(
         if (_uiState.value.pageTheme == PageTheme.LIGHT) LightThemeController.setLightTheme()
         else LightThemeController.setDarkTheme()
 
-        // Async preference restoration: the initial state uses the default URL and
-        // reader ON, then DataStore values overwrite it once available. This avoids
+        // Async preference restoration: the initial state starts empty with reader ON,
+        // then DataStore values overwrite it once available. This avoids
         // blocking the main thread during ViewModel construction.
         viewModelScope.launch {
             combine(
                 preferences.lastUrl,
                 preferences.readerEnabled,
-                preferences.readerForced,
                 preferences.pageTheme,
                 preferences.cssInjectionEnabled,
                 preferences.recentUrls,
             ) { values ->
                 val lastUrl = values[0] as String?
                 val readerEnabled = values[1] as Boolean
-                val readerForced = values[2] as Boolean
-                val pageTheme = values[3] as PageTheme
-                val cssInjectionEnabled = values[4] as Boolean
+                val pageTheme = values[2] as PageTheme
+                val cssInjectionEnabled = values[3] as Boolean
 
                 @Suppress("UNCHECKED_CAST")
-                val recentUrls = values[5] as List<String>
+                val recentUrls = values[4] as List<String>
                 val launch = pendingLaunch
                 if (launch != null) {
                     pendingLaunch = null
@@ -71,7 +70,6 @@ class BrowserViewModel(
                             loading = true,
                             error = null,
                             readerRequested = readerEnabled,
-                            readerForced = readerForced,
                             pageTheme = pageTheme,
                             cssInjectionEnabled = cssInjectionEnabled,
                             recentUrls = updated,
@@ -87,7 +85,6 @@ class BrowserViewModel(
                                 current.requestedUrl
                             },
                             readerRequested = readerEnabled,
-                            readerForced = readerForced,
                             pageTheme = pageTheme,
                             cssInjectionEnabled = cssInjectionEnabled,
                             recentUrls = recentUrls,
@@ -102,10 +99,21 @@ class BrowserViewModel(
         updateState { current ->
             current.copy(
                 committedUrl = update.url ?: current.committedUrl,
-                loading = update.loading,
-                canGoBack = update.canGoBack,
-                canGoForward = update.canGoForward,
-                readerApplied = update.readerApplied,
+                loading = update.loading ?: current.loading,
+                loadingPhase = when {
+                    update.loadingPhase != null -> update.loadingPhase
+                    update.readerApplied == true -> LoadingPhase.READER_APPLIED
+                    update.error != null -> LoadingPhase.ERROR
+                    else -> current.loadingPhase
+                },
+                canGoBack = update.canGoBack ?: current.canGoBack,
+                canGoForward = update.canGoForward ?: current.canGoForward,
+                readerApplied = update.readerApplied ?: current.readerApplied,
+                readerBlocked = when {
+                    update.readerBlocked != null -> update.readerBlocked
+                    update.error != null -> !current.readerForced && (update.error as? BrowserError.Reader)?.code == ReaderErrorCode.NOT_ELIGIBLE
+                    else -> current.readerBlocked
+                },
                 error = when {
                     update.error != null -> update.error
                     update.clearError -> null
@@ -118,15 +126,17 @@ class BrowserViewModel(
     fun toggleReader() {
         val next = !_uiState.value.readerRequested
         updateState { it.copy(readerRequested = next, readerForced = true) }
-        viewModelScope.launch {
-            preferences.setReaderEnabled(next)
-            preferences.setReaderForced(true)
-        }
+        viewModelScope.launch { preferences.setReaderEnabled(next) }
     }
 
     fun toggleCssInjection() {
         val next = !_uiState.value.cssInjectionEnabled
-        updateState { it.copy(cssInjectionEnabled = next) }
+        updateState {
+            it.copy(
+                cssInjectionEnabled = next,
+                cssReloadRequest = if (it.committedUrl != null) it.cssReloadRequest + 1 else it.cssReloadRequest
+            )
+        }
         viewModelScope.launch { preferences.setCssInjectionEnabled(next) }
     }
 
@@ -208,6 +218,10 @@ class BrowserViewModel(
             current.copy(
                 requestedUrl = normalized,
                 loading = true,
+                loadingPhase = LoadingPhase.REQUESTED,
+                readerBlocked = false,
+                readerForced = false,
+                readerApplied = false,
                 urlEditorVisible = false,
                 urlDrawerVisible = false,
                 menuVisible = false,
@@ -216,6 +230,18 @@ class BrowserViewModel(
             )
         }
         persistVisit(normalized, updated)
+    }
+
+    fun proceedAnyway() {
+        updateState { current ->
+            if (!current.readerBlocked) current else current.copy(
+                readerBlocked = false,
+                readerForced = true,
+                readerRequested = true,
+                loadingPhase = LoadingPhase.READER_EXTRACTING,
+                error = null
+            )
+        }
     }
 
     private fun recordVisit(normalized: String, base: List<String>): List<String> =
@@ -231,7 +257,5 @@ class BrowserViewModel(
     internal companion object {
         private const val MAX_RECENT_URLS = 20
 
-        fun defaultStartUrl(debug: Boolean = BuildConfig.DEBUG): String =
-            if (debug) "http://10.0.2.2:8000/" else "https://example.com"
     }
 }

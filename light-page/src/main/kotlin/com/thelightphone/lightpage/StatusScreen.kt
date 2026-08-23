@@ -19,7 +19,7 @@ import com.thelightphone.sdk.ui.gridUnitsAsDp
 import com.thelightphone.sdk.ui.lightClickable
 
 @Composable
-fun StatusOverlay(state: BrowserUiState) {
+fun StatusOverlay(state: BrowserUiState, onProceed: () -> Unit) {
     Box(
         modifier = Modifier
             .fillMaxSize()
@@ -37,15 +37,28 @@ fun StatusOverlay(state: BrowserUiState) {
             Spacer(modifier = Modifier.height(1f.gridUnitsAsDp()))
             StatusRow(label = "Loading", value = state.loading.toString())
             Spacer(modifier = Modifier.height(1f.gridUnitsAsDp()))
+            StatusRow(label = "Phase", value = state.loadingPhase.name)
+            Spacer(modifier = Modifier.height(1f.gridUnitsAsDp()))
             StatusRow(label = "Theme", value = state.pageTheme.name)
             Spacer(modifier = Modifier.height(1f.gridUnitsAsDp()))
             StatusRow(label = "Reader requested", value = state.readerRequested.toString())
             Spacer(modifier = Modifier.height(1f.gridUnitsAsDp()))
             StatusRow(label = "Reader applied", value = state.readerApplied.toString())
             Spacer(modifier = Modifier.height(1f.gridUnitsAsDp()))
+            StatusRow(label = "Reader blocked", value = state.readerBlocked.toString())
+            Spacer(modifier = Modifier.height(1f.gridUnitsAsDp()))
             StatusRow(label = "CSS injection enabled", value = state.cssInjectionEnabled.toString())
             Spacer(modifier = Modifier.height(1f.gridUnitsAsDp()))
             StatusRow(label = "Error", value = state.error?.message() ?: "None")
+            if (state.readerBlocked) {
+                Spacer(modifier = Modifier.height(2f.gridUnitsAsDp()))
+                LightText(
+                    text = "Can't render in Reader mode. Proceed Anyway?",
+                    variant = LightTextVariant.Copy,
+                    color = LightThemeTokens.colors.content,
+                    modifier = Modifier.lightClickable(onClick = onProceed)
+                )
+            }
         }
     }
 }

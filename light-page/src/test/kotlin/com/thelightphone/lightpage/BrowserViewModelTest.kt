@@ -104,7 +104,10 @@ class BrowserViewModelTest {
         val state = viewModel.uiState.first()
         assertEquals(listOf("https://clicked.example.com/page", "https://old.example.com"), state.recentUrls)
         assertEquals("https://clicked.example.com/page", preferences.lastUrl.first())
-        assertEquals(listOf("https://clicked.example.com/page", "https://old.example.com"), preferences.recentUrls.first())
+        assertEquals(
+            listOf("https://clicked.example.com/page", "https://old.example.com"),
+            preferences.recentUrls.first()
+        )
     }
 
     @Test
@@ -134,13 +137,11 @@ class BrowserViewModelTest {
     }
 
     @Test
-    fun `defaultStartUrl is fixture index in debug`() {
-        assertEquals("http://10.0.2.2:8000/", BrowserViewModel.defaultStartUrl(debug = true))
-    }
+    fun `initial state has no default url`() = runTest {
+        val viewModel = BrowserViewModel(preferences = preferences)
 
-    @Test
-    fun `defaultStartUrl is example com in release`() {
-        assertEquals("https://example.com", BrowserViewModel.defaultStartUrl(debug = false))
+        assertEquals("", viewModel.uiState.first().requestedUrl)
+        assertFalse(viewModel.uiState.first().loading)
     }
 
     @Test
@@ -179,6 +180,20 @@ class BrowserViewModelTest {
     }
 
     @Test
+    fun `not eligible reader error blocks and keeps status visible`() = runTest {
+        val viewModel = BrowserViewModel(preferences = preferences)
+        viewModel.onWebState(WebStateUpdate(loading = false, error = BrowserError.Reader(ReaderErrorCode.NOT_ELIGIBLE)))
+
+        val state = viewModel.uiState.first()
+        assertTrue(state.readerBlocked)
+        assertTrue(state.statusScreenVisible)
+        assertEquals(LoadingPhase.ERROR, state.loadingPhase)
+
+        viewModel.onWebState(WebStateUpdate(readerApplied = false))
+        assertTrue(viewModel.uiState.first().readerBlocked)
+    }
+
+    @Test
     fun `onWebState with loading true and error hides status overlay`() = runTest {
         val viewModel = BrowserViewModel(preferences = preferences)
         viewModel.onWebState(WebStateUpdate(loading = true))
@@ -189,7 +204,7 @@ class BrowserViewModelTest {
                 error = BrowserError.Reader(ReaderErrorCode.NOT_ELIGIBLE)
             )
         )
-        assertFalse(viewModel.uiState.first().statusScreenVisible)
+        assertTrue(viewModel.uiState.first().statusScreenVisible)
     }
 
     @Test
@@ -206,7 +221,7 @@ class BrowserViewModelTest {
     }
 
     @Test
-    fun `toggleReader flips reader requested, marks forced, and persists`() = runTest {
+    fun `toggleReader flips reader requested, marks forced, and persists preference`() = runTest {
         val viewModel = BrowserViewModel(preferences = preferences)
         viewModel.toggleReader()
         advanceUntilIdle()
@@ -214,7 +229,6 @@ class BrowserViewModelTest {
         assertFalse(state.readerRequested)
         assertTrue(state.readerForced)
         assertFalse(preferences.readerEnabled.first())
-        assertTrue(preferences.readerForced.first())
     }
 
     @Test
@@ -225,6 +239,17 @@ class BrowserViewModelTest {
         val state = viewModel.uiState.first()
         assertFalse(state.cssInjectionEnabled)
         assertFalse(preferences.cssInjectionEnabled.first())
+    }
+
+    @Test
+    fun `toggleCssInjection requests reload only with a committed page`() = runTest {
+        val viewModel = BrowserViewModel(preferences = preferences)
+        viewModel.toggleCssInjection()
+        assertEquals(0, viewModel.uiState.first().cssReloadRequest)
+
+        viewModel.onWebState(WebStateUpdate(url = "https://example.com"))
+        viewModel.toggleCssInjection()
+        assertEquals(1, viewModel.uiState.first().cssReloadRequest)
     }
 
     @Test
@@ -464,6 +489,21 @@ class BrowserViewModelTest {
         assertEquals("https://example.com", state.requestedUrl)
         assertTrue(state.loading)
         assertTrue(state.statusScreenVisible)
+        assertEquals(LoadingPhase.REQUESTED, state.loadingPhase)
+        assertFalse(state.readerBlocked)
+    }
+
+    @Test
+    fun `proceedAnyway forces a blocked reader`() = runTest {
+        val viewModel = BrowserViewModel(preferences = preferences)
+        viewModel.onWebState(WebStateUpdate(error = BrowserError.Reader(ReaderErrorCode.NOT_ELIGIBLE)))
+        viewModel.proceedAnyway()
+
+        val state = viewModel.uiState.first()
+        assertFalse(state.readerBlocked)
+        assertTrue(state.readerForced)
+        assertTrue(state.readerRequested)
+        assertEquals(LoadingPhase.READER_EXTRACTING, state.loadingPhase)
     }
 
     @Test

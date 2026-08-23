@@ -206,13 +206,24 @@ class PageInjectorTest {
         assertTrue(script.contains("\"requestedUrl\":\"https://example.com\""))
         assertTrue(script.contains("\"committedUrl\":\"https://example.com/page\""))
         assertTrue(script.contains("\"loading\":false"))
+        assertTrue(script.contains("\"loadingPhase\":\"REQUESTED\""))
         assertTrue(script.contains("\"canGoBack\":true"))
         assertTrue(script.contains("\"canGoForward\":false"))
         assertTrue(script.contains("\"readerRequested\":true"))
         assertTrue(script.contains("\"readerForced\":false"))
         assertTrue(script.contains("\"readerApplied\":true"))
+        assertTrue(script.contains("\"readerBlocked\":false"))
         assertTrue(script.contains("\"cssInjectionEnabled\":true"))
         assertTrue(script.contains("\"pageTheme\":\"DARK\""))
+    }
+
+    @Test
+    fun `containsInvert detects banned filters`() {
+        val injector = PageInjector("", "", "", "", "")
+
+        assertTrue(injector.containsInvert("filter: invert(1)"))
+        assertTrue(injector.containsInvert("-webkit-filter: invert(1)"))
+        assertFalse(injector.containsInvert("--lp-bg: #fff"))
     }
 
     @Test

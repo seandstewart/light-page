@@ -154,6 +154,7 @@ class LightWebViewClientTest {
         assertEquals("https://example.com", update?.url)
         assertTrue(update?.loading == true)
         assertTrue(update?.clearError == true)
+        assertEquals(LoadingPhase.PAGE_STARTING, update?.loadingPhase)
     }
 
     @Test
@@ -185,7 +186,7 @@ class LightWebViewClientTest {
     }
 
     @Test
-    fun `onPageFinished injects reader libraries and page hooks`() {
+    fun `onPageFinished injects reader libraries and page hooks when CSS is enabled`() {
         val injector = mockk<PageInjector>(relaxed = true)
         val client = LightWebViewClient(injection = injector, onState = {})
         val view = webView()
@@ -196,6 +197,32 @@ class LightWebViewClientTest {
             injector.injectReaderLibraries(view)
             injector.injectPageHooks(view)
         }
+    }
+
+    @Test
+    fun `CSS disabled skips all injection and still reports phases`() {
+        val injector = mockk<PageInjector>(relaxed = true)
+        val updates = mutableListOf<WebStateUpdate>()
+        val client = LightWebViewClient(injection = injector, onState = { updates += it })
+        val view = webView()
+        client.refreshState(view, BrowserUiState(requestedUrl = "https://example.com", cssInjectionEnabled = false))
+
+        client.onPageStarted(view, "https://example.com", mockk<Bitmap>())
+        client.onPageCommitVisible(view, "https://example.com")
+        client.onPageFinished(view, "https://example.com")
+
+        verify(exactly = 0) { injector.injectBaseStyle(view, PageTheme.DARK) }
+        verify(exactly = 0) { injector.injectReaderLibraries(view) }
+        verify(exactly = 0) { injector.injectPageHooks(view) }
+        assertEquals(
+            listOf(
+                LoadingPhase.PAGE_STARTING,
+                LoadingPhase.PAGE_COMMIT_VISIBLE,
+                LoadingPhase.PAGE_FINISHED,
+                LoadingPhase.PAGE_FINISHED
+            ),
+            updates.mapNotNull { it.loadingPhase }
+        )
     }
 
     @Test

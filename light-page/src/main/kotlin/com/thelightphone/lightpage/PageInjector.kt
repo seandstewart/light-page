@@ -98,11 +98,13 @@ class PageInjector(
             append("\"requestedUrl\":${escapeJsString(state.requestedUrl)},")
             append("\"committedUrl\":${state.committedUrl?.let { escapeJsString(it) } ?: "null"},")
             append("\"loading\":${state.loading},")
+            append("\"loadingPhase\":${escapeJsString(state.loadingPhase.name)},")
             append("\"canGoBack\":${state.canGoBack},")
             append("\"canGoForward\":${state.canGoForward},")
             append("\"readerRequested\":${state.readerRequested},")
             append("\"readerForced\":${state.readerForced},")
             append("\"readerApplied\":${state.readerApplied},")
+            append("\"readerBlocked\":${state.readerBlocked},")
             append("\"cssInjectionEnabled\":${state.cssInjectionEnabled},")
             append("\"pageTheme\":${escapeJsString(state.pageTheme.name)}")
             append("}")
@@ -114,6 +116,11 @@ class PageInjector(
      * Returns a JavaScript double-quoted string literal for [value], escaping
      * backslashes, double quotes, and common whitespace characters.
      */
+    internal fun containsInvert(asset: String): Boolean =
+        asset.contains("invert(", ignoreCase = true) ||
+                asset.contains("filter: invert", ignoreCase = true) ||
+                asset.contains("-webkit-filter: invert", ignoreCase = true)
+
     private fun escapeJsString(value: String): String = buildString {
         append('"')
         value.forEach { c ->

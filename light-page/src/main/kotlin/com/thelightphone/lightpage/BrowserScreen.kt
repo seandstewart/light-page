@@ -130,6 +130,7 @@ class BrowserScreen(sealedActivity: SealedLightActivity) : LightScreen<Unit, Bro
         }
 
         var lastLoadedUrl by remember { mutableStateOf<String?>(null) }
+        var lastCssReloadRequest by remember { mutableStateOf(0) }
 
         LightTheme(colors = themeColors) {
             Box(
@@ -219,6 +220,11 @@ class BrowserScreen(sealedActivity: SealedLightActivity) : LightScreen<Unit, Bro
                                         wv.loadUrl(state.requestedUrl)
                                         lastLoadedUrl = state.requestedUrl
                                     }
+                                    if (state.cssReloadRequest != lastCssReloadRequest) {
+                                        lastCssReloadRequest = state.cssReloadRequest
+                                        lightClient?.refreshState(wv, state)
+                                        wv.reload()
+                                    }
                                 }
                             )
 
@@ -226,7 +232,7 @@ class BrowserScreen(sealedActivity: SealedLightActivity) : LightScreen<Unit, Bro
                                 webView?.let { lightClient?.refreshState(it, state) }
                             }
 
-                            state.error?.let { error ->
+                            state.error?.takeUnless { state.readerBlocked }?.let { error ->
                                 Box(
                                     modifier = Modifier
                                         .fillMaxSize()
@@ -247,7 +253,7 @@ class BrowserScreen(sealedActivity: SealedLightActivity) : LightScreen<Unit, Bro
                             }
 
                             if (state.statusScreenVisible) {
-                                StatusOverlay(state)
+                                StatusOverlay(state, onProceed = viewModel::proceedAnyway)
                             }
                         }
                     }
@@ -553,8 +559,8 @@ private fun SwipeUrlRow(
     val offsetState: MutableFloatState = remember(url) { mutableFloatStateOf(0f) }
     val animatedOffset by animateFloatAsState(targetValue = offsetState.floatValue)
     val density = LocalDensity.current
-    val deleteThreshold = 40f
-    val snapThreshold = 80f
+    val deleteThreshold = 26f
+    val revealWidth = 52f
 
     Box(
         modifier = Modifier
@@ -564,17 +570,17 @@ private fun SwipeUrlRow(
         Box(
             modifier = Modifier
                 .matchParentSize()
-                .background(LightThemeTokens.colors.content)
-                .padding(start = 2f.gridUnitsAsDp()),
+                .background(LightThemeTokens.colors.background)
+                .padding(start = 16.dp),
             contentAlignment = Alignment.CenterStart
         ) {
             if (animatedOffset > deleteThreshold) {
                 Icon(
                     painter = painterResource(LightIcons.DELETE.drawableResource),
                     contentDescription = "Delete",
-                    tint = LightThemeTokens.colors.background,
+                    tint = LightThemeTokens.colors.content,
                     modifier = Modifier
-                        .size(2f.gridUnitsAsDp())
+                        .size(24.dp)
                         .lightClickable { onDelete() }
                 )
             }
@@ -583,21 +589,21 @@ private fun SwipeUrlRow(
         Row(
             modifier = Modifier
                 .fillMaxWidth()
-                .background(LightThemeTokens.colors.background)
                 .offset {
                     with(density) {
                         IntOffset(animatedOffset.dp.roundToPx(), 0)
                     }
                 }
+                .background(LightThemeTokens.colors.background)
                 .pointerInput(url) {
                     detectHorizontalDragGestures(
                         onDragEnd = {
-                            if (offsetState.floatValue < snapThreshold) offsetState.floatValue = 0f
+                            offsetState.floatValue = if (offsetState.floatValue >= deleteThreshold) revealWidth else 0f
                         }
                     ) { change, dragAmount ->
                         change.consume()
                         offsetState.floatValue =
-                            (offsetState.floatValue + dragAmount / density.density).coerceAtLeast(0f)
+                            (offsetState.floatValue + dragAmount / density.density).coerceIn(0f, revealWidth)
                     }
                 }
                 .padding(horizontal = 2f.gridUnitsAsDp(), vertical = 1f.gridUnitsAsDp()),

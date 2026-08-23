@@ -36,15 +36,16 @@ class LightWebViewClient(
         readerRequested = state.readerRequested
         readerForced = state.readerForced
         cssInjectionEnabled = state.cssInjectionEnabled
-        injection.refresh(view, state)
+        if (cssInjectionEnabled) injection.refresh(view, state)
     }
 
     override fun onPageStarted(view: WebView, url: String?, favicon: Bitmap?) {
-        injection.injectBaseStyle(view, currentTheme)
+        if (cssInjectionEnabled) injection.injectBaseStyle(view, currentTheme)
         onState(
             WebStateUpdate(
                 url = url,
                 loading = true,
+                loadingPhase = LoadingPhase.PAGE_STARTING,
                 clearError = true,
                 canGoBack = view.canGoBack(),
                 canGoForward = view.canGoForward()
@@ -53,16 +54,25 @@ class LightWebViewClient(
     }
 
     override fun onPageCommitVisible(view: WebView, url: String?) {
-        injection.injectBaseStyle(view, currentTheme)
+        if (cssInjectionEnabled) injection.injectBaseStyle(view, currentTheme)
+        onState(WebStateUpdate(url = url, loadingPhase = LoadingPhase.PAGE_COMMIT_VISIBLE))
     }
 
     override fun onPageFinished(view: WebView, url: String?) {
-        injection.injectReaderLibraries(view)
-        injection.injectPageHooks(view)
+        onState(WebStateUpdate(url = url, loadingPhase = LoadingPhase.PAGE_FINISHED))
+        if (cssInjectionEnabled) {
+            injection.injectReaderLibraries(view)
+            injection.injectPageHooks(view)
+        }
         onState(
             WebStateUpdate(
                 url = url,
                 loading = false,
+                loadingPhase = if (cssInjectionEnabled && readerRequested) {
+                    LoadingPhase.READER_EXTRACTING
+                } else {
+                    LoadingPhase.PAGE_FINISHED
+                },
                 canGoBack = view.canGoBack(),
                 canGoForward = view.canGoForward()
             )
