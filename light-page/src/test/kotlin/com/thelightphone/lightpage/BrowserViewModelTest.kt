@@ -501,8 +501,8 @@ class BrowserViewModelTest {
 
         val state = viewModel.uiState.first()
         assertFalse(state.readerBlocked)
-        assertTrue(state.readerForced)
-        assertTrue(state.readerRequested)
+        assertFalse(state.readerForced)
+        assertFalse(state.readerRequested)
         assertEquals(LoadingPhase.READER_EXTRACTING, state.loadingPhase)
     }
 

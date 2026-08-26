@@ -19,7 +19,8 @@ html.__light_dark_mode, :host(.__light_dark_mode) {
 }
 
 html,
-body {
+body,
+body[style]{
   background: var(--light-bg) !important;
   color: var(--light-fg) !important;
   font-family: system-ui, sans-serif !important;
@@ -31,6 +32,7 @@ input,
 select,
 textarea {
   font: inherit !important;
+  background: var(--light-bg) !important;
   color: var(--light-fg) !important;
   border: 2px solid var(--light-border) !important;
   border-radius: 0 !important;
@@ -45,8 +47,8 @@ input[type="reset"],
 [role="button"] {
   min-height: var(--light-control-height) !important;
   padding: 10px 14px !important;
-  background: var(--light-fg) !important;
-  color: var(--light-bg) !important;
+  background: var(--light-bg) !important;
+  color: var(--light-fg) !important;
   font-weight: 600 !important;
 }
 

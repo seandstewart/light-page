@@ -232,7 +232,7 @@ class BrowserScreen(sealedActivity: SealedLightActivity) : LightScreen<Unit, Bro
                                 webView?.let { lightClient?.refreshState(it, state) }
                             }
 
-                            state.error?.takeUnless { state.readerBlocked }?.let { error ->
+                            state.error?.takeUnless { it is BrowserError.Reader }?.let { error ->
                                 Box(
                                     modifier = Modifier
                                         .fillMaxSize()

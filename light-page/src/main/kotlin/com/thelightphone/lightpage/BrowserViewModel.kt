@@ -236,8 +236,8 @@ class BrowserViewModel(
         updateState { current ->
             if (!current.readerBlocked) current else current.copy(
                 readerBlocked = false,
-                readerForced = true,
-                readerRequested = true,
+                readerForced = false,
+                readerRequested = false,
                 loadingPhase = LoadingPhase.READER_EXTRACTING,
                 error = null
             )
